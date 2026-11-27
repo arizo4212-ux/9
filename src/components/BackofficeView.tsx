@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Briefcase,
+  CalendarCheck,
   CalendarClock,
   Camera,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatDateDDMMYYYY,
   formatDateIndo,
   formatIDR,
   formatTimeShort,
@@ -34,12 +36,14 @@ import {
   deleteEmployee,
   deletePosition,
   generateAllPayrollsForPeriod,
+  reviewLeaveRequest,
   saveEmployee,
   savePayrollRecord,
   savePosition,
   saveWorkSchedule,
   subscribeAllAttendance,
   subscribeAllEmployees,
+  subscribeAllLeaveRequests,
   subscribeAllPayrolls,
 } from '../lib/hrmService';
 import {
@@ -49,6 +53,9 @@ import {
   AttendanceStatus,
   Employee,
   IndonesianDay,
+  LeaveRequest,
+  LeaveStatus,
+  LeaveType,
   PayrollRecord,
   PayrollStatus,
   Position,
@@ -90,6 +97,7 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [payrolls, setPayrolls] = useState<PayrollRecord[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Sub-tab in Karyawan & Jabatan
@@ -173,6 +181,15 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
     notes: '',
   });
 
+  // Leave request management state
+  const [leaveStatusFilter, setLeaveStatusFilter] = useState<'all' | LeaveStatus>('all');
+  const [reviewingLeave, setReviewingLeave] = useState<{
+    leave: LeaveRequest;
+    decision: 'approved' | 'rejected';
+  } | null>(null);
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+
   useEffect(() => {
     setScheduleDraft(schedule);
   }, [schedule]);
@@ -189,10 +206,14 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
     const unsubPay = subscribeAllPayrolls((list) => {
       setPayrolls(list);
     });
+    const unsubLeave = subscribeAllLeaveRequests((list) => {
+      setLeaveRequests(list);
+    });
     return () => {
       unsubEmp();
       unsubAtt();
       unsubPay();
+      unsubLeave();
     };
   }, []);
 
@@ -213,10 +234,23 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
     return attendance
       .filter(
         (a) =>
-          a.date.startsWith(currentPeriod) && (a.status === 'present' || a.status === 'late')
+          a.date.startsWith(currentPeriod) &&
+          (a.status === 'present' ||
+            a.status === 'late' ||
+            (a.status === 'leave' && (a.earnedAmount || 0) > 0))
       )
-      .reduce((sum, a) => sum + (a.earnedAmount || a.dailyRate || 0), 0);
+      .reduce((sum, a) => sum + (a.earnedAmount || 0), 0);
   }, [attendance, currentPeriod]);
+
+  const pendingLeaveCount = useMemo(
+    () => leaveRequests.filter((l) => l.status === 'pending').length,
+    [leaveRequests]
+  );
+
+  const filteredLeaveRequests = useMemo(() => {
+    if (leaveStatusFilter === 'all') return leaveRequests;
+    return leaveRequests.filter((l) => l.status === leaveStatusFilter);
+  }, [leaveRequests, leaveStatusFilter]);
 
   const filteredEmployees = useMemo(() => {
     const q = empSearch.trim().toLowerCase();
@@ -254,11 +288,13 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
         (a) =>
           a.employeeId === emp.id &&
           a.date.startsWith(payrollPeriod) &&
-          (a.status === 'present' || a.status === 'late')
+          (a.status === 'present' ||
+            a.status === 'late' ||
+            (a.status === 'leave' && (a.earnedAmount || 0) > 0))
       );
       const daysWorked = empAtt.length;
       const daysLate = empAtt.filter((a) => a.status === 'late').length;
-      const grossPay = empAtt.reduce((sum, a) => sum + (a.earnedAmount || emp.dailyRate), 0);
+      const grossPay = empAtt.reduce((sum, a) => sum + (a.earnedAmount || 0), 0);
       const savedSlip = payrolls.find(
         (p) => p.employeeId === emp.id && p.period === payrollPeriod
       );
@@ -532,15 +568,42 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleConfirmLeaveReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewingLeave) return;
+    setReviewSubmitting(true);
+    try {
+      const emp = employees.find((item) => item.id === reviewingLeave.leave.employeeId);
+      await reviewLeaveRequest({
+        leave: reviewingLeave.leave,
+        decision: reviewingLeave.decision,
+        adminNotes: reviewNotes,
+        employee: emp,
+      });
+      setReviewingLeave(null);
+      setReviewNotes('');
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  const leaveTypeLabel = (type: LeaveType) => {
+    if (type === 'annual') return 'Cuti Tahunan';
+    if (type === 'sick') return 'Sakit';
+    return 'Izin';
+  };
+
   const navLinks: {
     id: AdminSection;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
   }[] = [
     { id: 'ringkasan', label: 'Ringkasan', icon: LayoutDashboard },
     { id: 'karyawan', label: 'Karyawan & Jabatan', icon: Users },
     { id: 'jadwal', label: 'Hari & Jam Kerja', icon: CalendarClock },
     { id: 'kehadiran', label: 'Data Kehadiran', icon: ClipboardCheck },
+    { id: 'cuti', label: 'Cuti & Izin', icon: CalendarCheck, badge: pendingLeaveCount },
     { id: 'payroll', label: 'Payroll Harian', icon: Wallet },
   ];
 
@@ -549,7 +612,7 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
   const attendanceStatusLabel = (status: AttendanceStatus) => {
     if (status === 'present') return <span className="text-xs font-semibold text-emerald-700">Hadir</span>;
     if (status === 'late') return <span className="text-xs font-semibold text-amber-700">Terlambat</span>;
-    if (status === 'leave') return <span className="text-xs font-semibold text-sky-700">Izin / Cuti</span>;
+    if (status === 'leave') return <span className="text-xs font-semibold text-sky-700">Cuti / Izin</span>;
     return <span className="text-xs font-semibold text-rose-700">Alpha</span>;
   };
 
@@ -587,7 +650,12 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-slate-950 font-mono text-[11px] font-bold tabular-nums">
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -641,8 +709,13 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
                         : 'text-slate-300 hover:bg-slate-800'
                     }`}
                   >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="flex-1 text-left">{item.label}</span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-slate-950 font-mono text-[11px] font-bold tabular-nums">
+                        {item.badge}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -942,7 +1015,7 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
                               <td className="py-3 px-5">
                                 <p className="font-semibold text-slate-900">{emp.fullName}</p>
                                 <p className="text-xs text-slate-400 font-mono">
-                                  {emp.nik} · Gabung {emp.joinDate}
+                                  {emp.nik} · Gabung {formatDateDDMMYYYY(emp.joinDate)}
                                 </p>
                               </td>
                               <td className="py-3 px-4">
@@ -1296,7 +1369,7 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
                         {filteredAttendance.map((rec) => (
                           <tr key={rec.id} className="hover:bg-slate-50/70">
                             <td className="py-3 px-5 font-mono text-xs text-slate-700 whitespace-nowrap">
-                              {rec.date}
+                              {formatDateDDMMYYYY(rec.date)}
                             </td>
                             <td className="py-3 px-4">
                               <p className="font-semibold text-slate-900">{rec.employeeName}</p>
@@ -1362,6 +1435,156 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 4B: PENGAJUAN CUTI & IZIN */}
+          {section === 'cuti' && (
+            <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-slate-900 font-display">
+                    Persetujuan Cuti & Izin Karyawan
+                  </h1>
+                  <p className="text-sm text-slate-500 mt-0.5">
+                    Cuti Tahunan dan Sakit yang disetujui otomatis dibayar penuh dalam payroll
+                    harian; Izin dicatat tanpa upah harian.
+                  </p>
+                </div>
+
+                <div className="inline-flex p-1 bg-slate-200/70 rounded-xl">
+                  {(
+                    [
+                      { id: 'all', label: `Semua (${leaveRequests.length})` },
+                      { id: 'pending', label: `Menunggu (${pendingLeaveCount})` },
+                      { id: 'approved', label: 'Disetujui' },
+                      { id: 'rejected', label: 'Ditolak' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setLeaveStatusFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                        leaveStatusFilter === tab.id
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                {filteredLeaveRequests.length === 0 ? (
+                  <div className="p-12 text-center text-sm text-slate-500">
+                    Belum ada pengajuan cuti atau izin untuk filter ini.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                        <tr>
+                          <th className="py-3 px-5 font-medium">Karyawan</th>
+                          <th className="py-3 px-4 font-medium">Jenis & Kebijakan</th>
+                          <th className="py-3 px-4 font-medium">Rentang Tanggal</th>
+                          <th className="py-3 px-4 font-medium">Alasan</th>
+                          <th className="py-3 px-4 font-medium">Status</th>
+                          <th className="py-3 px-5 font-medium text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredLeaveRequests.map((req) => (
+                          <tr key={req.id} className="hover:bg-slate-50/70">
+                            <td className="py-3.5 px-5">
+                              <p className="font-semibold text-slate-900">{req.employeeName}</p>
+                              <p className="text-xs text-slate-400">
+                                {req.employeeNik} · {req.positionTitle}
+                              </p>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <p className="font-semibold text-slate-900">
+                                {leaveTypeLabel(req.leaveType)}
+                              </p>
+                              <p
+                                className={`text-xs ${
+                                  req.isPaidLeave ? 'text-emerald-700' : 'text-amber-700'
+                                }`}
+                              >
+                                {req.isPaidLeave ? 'Dibayar penuh' : 'Tidak dibayar'}
+                              </p>
+                            </td>
+                            <td className="py-3.5 px-4 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
+                              {formatDateDDMMYYYY(req.startDate)}
+                              {req.endDate !== req.startDate
+                                ? ` s/d ${formatDateDDMMYYYY(req.endDate)}`
+                                : ''}
+                              <span className="block text-slate-400 font-sans mt-0.5">
+                                {req.totalDays} hari
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 max-w-xs">
+                              <p className="text-xs text-slate-700">{req.reason}</p>
+                              {req.adminNotes && (
+                                <p className="text-[11px] text-slate-400 mt-1">
+                                  Catatan: {req.adminNotes}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4 whitespace-nowrap">
+                              {req.status === 'approved' ? (
+                                <span className="px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700">
+                                  Disetujui
+                                </span>
+                              ) : req.status === 'rejected' ? (
+                                <span className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-700">
+                                  Ditolak
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-xs font-semibold text-amber-700">
+                                  Menunggu
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
+                              {req.status === 'pending' ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReviewNotes('');
+                                      setReviewingLeave({ leave: req, decision: 'approved' });
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                                  >
+                                    Setujui
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setReviewNotes('');
+                                      setReviewingLeave({ leave: req, decision: 'rejected' });
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50"
+                                  >
+                                    Tolak
+                                  </button>
+                                </>
+                              ) : (
+                                <span className="text-xs font-mono text-slate-400">
+                                  {req.reviewedAt ? formatDateDDMMYYYY(req.reviewedAt) : 'Selesai'}
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -2173,6 +2396,83 @@ export const BackofficeView: React.FC<BackofficeViewProps> = ({
                   className="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
                 >
                   Simpan Slip Gaji
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* MODAL: LEAVE REVIEW CONFIRMATION */}
+      {reviewingLeave && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 font-display">
+                  {reviewingLeave.decision === 'approved'
+                    ? 'Setujui Pengajuan Cuti / Izin'
+                    : 'Tolak Pengajuan Cuti / Izin'}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {reviewingLeave.leave.employeeName} ·{' '}
+                  {formatDateDDMMYYYY(reviewingLeave.leave.startDate)}
+                  {reviewingLeave.leave.endDate !== reviewingLeave.leave.startDate
+                    ? ` s/d ${formatDateDDMMYYYY(reviewingLeave.leave.endDate)}`
+                    : ''}{' '}
+                  ({reviewingLeave.leave.totalDays} hari)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewingLeave(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmLeaveReview} className="p-6 space-y-4">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1">
+                <p className="font-semibold text-slate-900">
+                  {leaveTypeLabel(reviewingLeave.leave.leaveType)} (
+                  {reviewingLeave.leave.isPaidLeave ? 'Dibayar penuh' : 'Tidak dibayar'})
+                </p>
+                <p className="text-slate-600">{reviewingLeave.leave.reason}</p>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Catatan Admin / HR (Opsional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  placeholder="Contoh: Disetujui, tetap koordinasi via grup divisi."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReviewingLeave(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={reviewSubmitting}
+                  className={`px-5 py-2 rounded-xl text-white text-xs font-semibold disabled:opacity-50 ${
+                    reviewingLeave.decision === 'approved'
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
+                >
+                  {reviewSubmitting
+                    ? 'Memproses...'
+                    : reviewingLeave.decision === 'approved'
+                      ? 'Konfirmasi Setujui'
+                      : 'Konfirmasi Tolak'}
                 </button>
               </div>
             </form>

@@ -115,6 +115,28 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidLeaveRequest(data) {
+      return data.keys().hasAll(['id', 'employeeId', 'employeeNik', 'employeeName', 'employeeEmail', 'positionTitle', 'leaveType', 'isPaidLeave', 'startDate', 'endDate', 'totalDays', 'reason', 'status', 'adminNotes', 'reviewedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'employeeId', 'employeeNik', 'employeeName', 'employeeEmail', 'positionTitle', 'leaveType', 'isPaidLeave', 'startDate', 'endDate', 'totalDays', 'reason', 'status', 'adminNotes', 'reviewedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.employeeId)
+        && data.employeeNik is string && data.employeeNik.size() >= 2 && data.employeeNik.size() <= 32
+        && data.employeeName is string && data.employeeName.size() >= 2 && data.employeeName.size() <= 100
+        && data.employeeEmail is string && data.employeeEmail.size() >= 5 && data.employeeEmail.size() <= 120
+        && data.positionTitle is string && data.positionTitle.size() >= 2 && data.positionTitle.size() <= 80
+        && data.leaveType in ['annual', 'sick', 'permission']
+        && data.isPaidLeave is bool
+        && data.startDate is string && data.startDate.size() == 10 && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.endDate is string && data.endDate.size() == 10 && data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.totalDays is number && data.totalDays >= 1 && data.totalDays <= 31
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 300
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.adminNotes is string && data.adminNotes.size() <= 300
+        && data.reviewedAt is string && data.reviewedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // 1. Positions (Jabatan & Daily Rates)
     match /positions/{positionId} {
       allow get: if isValidId(positionId);
@@ -204,6 +226,34 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'employeeEmail', 'employeeName', 'employeeNik', 'positionTitle', 'daysWorked', 'daysLate', 'dailyRate', 'grossPay', 'bonus', 'deduction', 'netPay', 'status', 'paidAt', 'notes', 'updatedAt']);
       allow delete: if isValidId(payrollId);
+    }
+
+    // 6. Leave Requests (Pengajuan Cuti & Izin)
+    match /leaveRequests/{leaveId} {
+      allow get: if isValidId(leaveId);
+      allow list: if true;
+      allow create: if isValidId(leaveId)
+        && isValidLeaveRequest(incoming())
+        && incoming().id == leaveId
+        && incoming().status == 'pending'
+        && exists(/databases/$(database)/documents/employees/$(incoming().employeeId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(leaveId)
+        && isValidLeaveRequest(incoming())
+        && incoming().id == existing().id
+        && incoming().employeeId == existing().employeeId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().status == 'pending'
+        && (
+          (incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['leaveType', 'isPaidLeave', 'startDate', 'endDate', 'totalDays', 'reason', 'updatedAt']))
+          || (incoming().status in ['approved', 'rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'reviewedAt', 'updatedAt']))
+        );
+      allow delete: if isValidId(leaveId)
+        && existing().status == 'pending';
     }
   }
 }

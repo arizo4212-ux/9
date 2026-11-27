@@ -413,6 +413,111 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Employee leave/permission request with paid/unpaid daily payroll policy.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeNik": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "employeeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "employeeEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "positionTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "leaveType": {
+          "type": "string",
+          "enum": ["annual", "sick", "permission"]
+        },
+        "isPaidLeave": {
+          "type": "boolean"
+        },
+        "startDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "endDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "totalDays": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "reviewedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "employeeId",
+        "employeeNik",
+        "employeeName",
+        "employeeEmail",
+        "positionTitle",
+        "leaveType",
+        "isPaidLeave",
+        "startDate",
+        "endDate",
+        "totalDays",
+        "reason",
+        "status",
+        "adminNotes",
+        "reviewedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -439,6 +544,10 @@
     "/payrolls/{payrollId}": {
       "schema": { "$ref": "#/entities/PayrollRecord" },
       "description": "Daily-rate payroll slips per employee and period."
+    },
+    "/leaveRequests/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Employee leave and permission requests reviewed in Backoffice."
     }
   }
 }

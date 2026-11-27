@@ -47,14 +47,64 @@ export function getPeriodLabel(period: string): string {
   return `${monthName} ${year}`;
 }
 
+export function formatDateDDMMYYYY(dateStr: string): string {
+  if (!dateStr) return '-';
+  const isoDateMatch = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoDateMatch) {
+    return `${isoDateMatch[3]}-${isoDateMatch[2]}-${isoDateMatch[1]}`;
+  }
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  const day = String(parsed.getDate()).padStart(2, '0');
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const year = parsed.getFullYear();
+  return `${day}-${month}-${year}`;
+}
+
 export function formatDateIndo(dateStr: string): string {
   if (!dateStr) return '-';
   const parts = dateStr.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return dateStr;
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return formatDateDDMMYYYY(dateStr);
+  }
   const d = new Date(parts[0], parts[1] - 1, parts[2]);
   const dayName = DAY_NAMES[d.getDay()];
-  const monthName = MONTH_NAMES[d.getMonth()];
-  return `${dayName}, ${parts[2]} ${monthName} ${parts[0]}`;
+  return `${dayName}, ${formatDateDDMMYYYY(dateStr)}`;
+}
+
+export function enumerateDateRange(startDate: string, endDate: string, maxDays = 31): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    return [];
+  }
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const [ey, em, ed] = endDate.split('-').map(Number);
+  const start = new Date(sy, sm - 1, sd);
+  const end = new Date(ey, em - 1, ed);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+    return [];
+  }
+  const dates: string[] = [];
+  const cursor = new Date(start);
+  while (cursor <= end && dates.length < maxDays) {
+    dates.push(getTodayISO(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return dates;
+}
+
+export function countDateRangeDays(startDate: string, endDate: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    return 0;
+  }
+  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const [ey, em, ed] = endDate.split('-').map(Number);
+  const start = new Date(sy, sm - 1, sd);
+  const end = new Date(ey, em - 1, ed);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+    return 0;
+  }
+  const diffMs = end.getTime() - start.getTime();
+  return Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
 }
 
 export function formatTimeShort(isoOrTime: string): string {

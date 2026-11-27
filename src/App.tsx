@@ -30,8 +30,7 @@ function AppContent() {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
       if (path.startsWith('/backoffice') || path.startsWith('/admin')) return 'backoffice';
-      if (path.startsWith('/pwa') || path.startsWith('/presensi')) return 'pwa';
-      return window.innerWidth < 768 ? 'pwa' : 'backoffice';
+      return 'pwa';
     }
     return 'pwa';
   });

@@ -16,6 +16,8 @@ import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   computeAttendanceStatus,
   computeWorkHours,
+  countDateRangeDays,
+  enumerateDateRange,
   getCurrentPeriodISO,
   getPeriodLabel,
   getTodayISO,
@@ -25,6 +27,8 @@ import {
   AttendanceRecord,
   AttendanceStatus,
   Employee,
+  LeaveRequest,
+  LeaveType,
   PayrollRecord,
   PayrollStatus,
   Position,
@@ -681,11 +685,13 @@ export async function generateAllPayrollsForPeriod(params: {
         (a) =>
           a.employeeId === emp.id &&
           a.date.startsWith(period) &&
-          (a.status === 'present' || a.status === 'late')
+          (a.status === 'present' ||
+            a.status === 'late' ||
+            (a.status === 'leave' && (a.earnedAmount || 0) > 0))
       );
       const daysWorked = empAttendance.length;
       const daysLate = empAttendance.filter((a) => a.status === 'late').length;
-      const grossPay = empAttendance.reduce((sum, a) => sum + (a.earnedAmount || emp.dailyRate), 0);
+      const grossPay = empAttendance.reduce((sum, a) => sum + (a.earnedAmount || 0), 0);
 
       const docId = `${emp.id}_${period}`;
       const existing = params.existingPayrolls.find((p) => p.id === docId);
@@ -731,7 +737,7 @@ export async function generateAllPayrollsForPeriod(params: {
           netPay,
           status: 'draft',
           paidAt: '',
-          notes: `Perhitungan otomatis (${daysWorked} hari masuk x Rp ${emp.dailyRate.toLocaleString('id-ID')})`,
+          notes: `Perhitungan otomatis (${daysWorked} hari dibayar x Rp ${emp.dailyRate.toLocaleString('id-ID')})`,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -740,5 +746,225 @@ export async function generateAllPayrollsForPeriod(params: {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `payrolls/${period}`);
+  }
+}
+
+export function subscribeAllLeaveRequests(
+  onData: (requests: LeaveRequest[]) => void,
+  onError?: (err: Error) => void
+) {
+  return onSnapshot(
+    collection(db, 'leaveRequests'),
+    (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LeaveRequest, 'id'>) }));
+      list.sort((a, b) => `${b.startDate}_${b.id}`.localeCompare(`${a.startDate}_${a.id}`));
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'leaveRequests');
+      } catch (e) {
+        onError?.(e as Error);
+      }
+    }
+  );
+}
+
+export function subscribeEmployeeLeaveRequests(
+  email: string,
+  onData: (requests: LeaveRequest[]) => void,
+  onError?: (err: Error) => void
+) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const q = query(collection(db, 'leaveRequests'), where('employeeEmail', '==', normalizedEmail));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LeaveRequest, 'id'>) }));
+      list.sort((a, b) => `${b.startDate}_${b.id}`.localeCompare(`${a.startDate}_${a.id}`));
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, `leaveRequests?email=${normalizedEmail}`);
+      } catch (e) {
+        onError?.(e as Error);
+      }
+    }
+  );
+}
+
+export const ANNUAL_LEAVE_QUOTA = 12;
+
+export async function submitLeaveRequest(params: {
+  employee: Employee;
+  leaveType: LeaveType;
+  startDate: string;
+  endDate: string;
+  reason: string;
+}) {
+  const { employee, leaveType, startDate, endDate, reason } = params;
+  const totalDays = countDateRangeDays(startDate, endDate);
+  if (totalDays < 1 || totalDays > 31) {
+    throw new Error('Rentang tanggal cuti harus antara 1 hingga 31 hari.');
+  }
+  const trimmedReason = reason.trim().slice(0, 300);
+  if (trimmedReason.length < 2) {
+    throw new Error('Mohon isi alasan pengajuan cuti/izin minimal 2 karakter.');
+  }
+
+  const id = slugifyId('leave');
+  const path = `leaveRequests/${id}`;
+  const isPaidLeave = leaveType !== 'permission';
+
+  try {
+    await setDoc(doc(db, 'leaveRequests', id), {
+      id,
+      employeeId: employee.id,
+      employeeNik: employee.nik.slice(0, 32),
+      employeeName: employee.fullName.slice(0, 100),
+      employeeEmail: employee.email.trim().toLowerCase(),
+      positionTitle: employee.positionTitle.slice(0, 80),
+      leaveType,
+      isPaidLeave,
+      startDate,
+      endDate,
+      totalDays,
+      reason: trimmedReason,
+      status: 'pending',
+      adminNotes: '',
+      reviewedAt: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updatePendingLeaveRequest(params: {
+  leaveId: string;
+  leaveType: LeaveType;
+  startDate: string;
+  endDate: string;
+  reason: string;
+}) {
+  const { leaveId, leaveType, startDate, endDate, reason } = params;
+  const totalDays = countDateRangeDays(startDate, endDate);
+  if (totalDays < 1 || totalDays > 31) {
+    throw new Error('Rentang tanggal cuti harus antara 1 hingga 31 hari.');
+  }
+  const trimmedReason = reason.trim().slice(0, 300);
+  if (trimmedReason.length < 2) {
+    throw new Error('Mohon isi alasan pengajuan cuti/izin minimal 2 karakter.');
+  }
+
+  const path = `leaveRequests/${leaveId}`;
+  const isPaidLeave = leaveType !== 'permission';
+
+  try {
+    await updateDoc(doc(db, 'leaveRequests', leaveId), {
+      leaveType,
+      isPaidLeave,
+      startDate,
+      endDate,
+      totalDays,
+      reason: trimmedReason,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function cancelPendingLeaveRequest(leaveId: string) {
+  const path = `leaveRequests/${leaveId}`;
+  try {
+    await deleteDoc(doc(db, 'leaveRequests', leaveId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function reviewLeaveRequest(params: {
+  leave: LeaveRequest;
+  decision: 'approved' | 'rejected';
+  adminNotes?: string;
+  employee?: Employee;
+}) {
+  const { leave, decision, adminNotes = '', employee } = params;
+  const path = `leaveRequests/${leave.id}`;
+  const reviewedAt = new Date().toISOString();
+  const leaveTypeLabel =
+    leave.leaveType === 'annual' ? 'Cuti Tahunan' : leave.leaveType === 'sick' ? 'Sakit' : 'Izin';
+
+  try {
+    const dates = decision === 'approved' && employee ? enumerateDateRange(leave.startDate, leave.endDate, 31) : [];
+    const existingFlags = await Promise.all(
+      dates.map(async (date) => {
+        const docId = `${employee!.id}_${date}`;
+        const snap = await getDoc(doc(db, 'attendance', docId));
+        return { date, docId, exists: snap.exists() };
+      })
+    );
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'leaveRequests', leave.id), {
+      status: decision,
+      adminNotes: adminNotes.trim().slice(0, 300),
+      reviewedAt,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (decision === 'approved' && employee) {
+      const earnedAmount = leave.isPaidLeave ? employee.dailyRate : 0;
+      const noteText = `${leaveTypeLabel} disetujui (${leave.isPaidLeave ? 'Dibayar penuh' : 'Tidak dibayar'}): ${leave.reason}`.slice(
+        0,
+        300
+      );
+
+      for (const item of existingFlags) {
+        const attRef = doc(db, 'attendance', item.docId);
+        if (item.exists) {
+          batch.update(attRef, {
+            clockInTime: '',
+            clockOutTime: '',
+            clockOutSelfie: '',
+            status: 'leave',
+            workHours: 0,
+            dailyRate: employee.dailyRate,
+            earnedAmount,
+            notes: noteText,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(attRef, {
+            employeeId: employee.id,
+            uid: employee.uid,
+            employeeEmail: employee.email.trim().toLowerCase(),
+            employeeName: employee.fullName.slice(0, 100),
+            employeeNik: employee.nik.slice(0, 32),
+            positionTitle: employee.positionTitle.slice(0, 80),
+            date: item.date,
+            clockInTime: '',
+            clockInSelfie: '',
+            clockOutTime: '',
+            clockOutSelfie: '',
+            status: 'leave',
+            workHours: 0,
+            dailyRate: employee.dailyRate,
+            earnedAmount,
+            notes: noteText,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

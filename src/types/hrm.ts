@@ -3,9 +3,12 @@ export type EmployeeStatus = 'active' | 'inactive';
 export type AttendanceStatus = 'present' | 'late' | 'absent' | 'leave';
 export type PayrollStatus = 'draft' | 'approved' | 'paid';
 
+export type LeaveType = 'annual' | 'sick' | 'permission';
+export type LeaveStatus = 'pending' | 'approved' | 'rejected';
+
 export type AppWorkspaceMode = 'backoffice' | 'pwa';
 export type PwaTab = 'beranda' | 'presensi' | 'laporan' | 'profil';
-export type AdminSection = 'ringkasan' | 'karyawan' | 'jadwal' | 'kehadiran' | 'payroll';
+export type AdminSection = 'ringkasan' | 'karyawan' | 'jadwal' | 'kehadiran' | 'cuti' | 'payroll';
 
 export interface Position {
   id: string;
@@ -96,6 +99,26 @@ export interface PayrollRecord {
   status: PayrollStatus;
   paidAt: string;
   notes: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LeaveRequest {
+  id: string;
+  employeeId: string;
+  employeeNik: string;
+  employeeName: string;
+  employeeEmail: string;
+  positionTitle: string;
+  leaveType: LeaveType;
+  isPaidLeave: boolean;
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+  reason: string;
+  status: LeaveStatus;
+  adminNotes: string;
+  reviewedAt: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
