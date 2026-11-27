@@ -1,0 +1,444 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authorized backoffice administrator account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Position": {
+      "title": "Position",
+      "description": "Job position / role with daily payroll rate in IDR.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "dailyRate": {
+          "type": "number",
+          "description": "Daily wage rate in IDR."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "department", "dailyRate", "description", "createdAt", "updatedAt"]
+    },
+    "WorkSchedule": {
+      "title": "WorkSchedule",
+      "description": "Company-wide working days and daily shift schedule.",
+      "type": "object",
+      "properties": {
+        "shiftName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "workDays": {
+          "type": "array",
+          "description": "Active working days of the week."
+        },
+        "startTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "endTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+        },
+        "lateToleranceMinutes": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["shiftName", "workDays", "startTime", "endTime", "lateToleranceMinutes", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Employee master record linked to position and Google account.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "nik": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "positionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "positionTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "dailyRate": {
+          "type": "number"
+        },
+        "joinDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "employee"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "nik",
+        "fullName",
+        "email",
+        "phone",
+        "positionId",
+        "positionTitle",
+        "department",
+        "dailyRate",
+        "joinDate",
+        "role",
+        "status",
+        "photoUrl",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily employee clock-in and clock-out record with selfie capture.",
+      "type": "object",
+      "properties": {
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "employeeEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "employeeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "employeeNik": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "positionTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "clockInTime": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "clockInSelfie": {
+          "type": "string",
+          "maxLength": 180000
+        },
+        "clockOutTime": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "clockOutSelfie": {
+          "type": "string",
+          "maxLength": 180000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["present", "late", "absent", "leave"]
+        },
+        "workHours": {
+          "type": "number"
+        },
+        "dailyRate": {
+          "type": "number"
+        },
+        "earnedAmount": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "employeeId",
+        "uid",
+        "employeeEmail",
+        "employeeName",
+        "employeeNik",
+        "positionTitle",
+        "date",
+        "clockInTime",
+        "clockInSelfie",
+        "clockOutTime",
+        "clockOutSelfie",
+        "status",
+        "workHours",
+        "dailyRate",
+        "earnedAmount",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PayrollRecord": {
+      "title": "PayrollRecord",
+      "description": "Monthly daily-rate payroll slip aggregated from attendance.",
+      "type": "object",
+      "properties": {
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "employeeEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "employeeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "employeeNik": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "positionTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "period": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "periodLabel": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "daysWorked": {
+          "type": "number"
+        },
+        "daysLate": {
+          "type": "number"
+        },
+        "dailyRate": {
+          "type": "number"
+        },
+        "grossPay": {
+          "type": "number"
+        },
+        "bonus": {
+          "type": "number"
+        },
+        "deduction": {
+          "type": "number"
+        },
+        "netPay": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "approved", "paid"]
+        },
+        "paidAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "employeeId",
+        "uid",
+        "employeeEmail",
+        "employeeName",
+        "employeeNik",
+        "positionTitle",
+        "period",
+        "periodLabel",
+        "daysWorked",
+        "daysLate",
+        "dailyRate",
+        "grossPay",
+        "bonus",
+        "deduction",
+        "netPay",
+        "status",
+        "paidAt",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Explicit admin UID registry."
+    },
+    "/positions/{positionId}": {
+      "schema": { "$ref": "#/entities/Position" },
+      "description": "Job positions and daily wage rates."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkSchedule" },
+      "description": "Company work days and shift hours configuration."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Employee master profiles with PII and daily wage rate."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily attendance clock-in/out logs with selfie photos."
+    },
+    "/payrolls/{payrollId}": {
+      "schema": { "$ref": "#/entities/PayrollRecord" },
+      "description": "Daily-rate payroll slips per employee and period."
+    }
+  }
+}

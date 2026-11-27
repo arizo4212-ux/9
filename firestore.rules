@@ -1,0 +1,209 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entity Validation Blueprints
+    function isValidPosition(data) {
+      return data.keys().hasAll(['id', 'title', 'department', 'dailyRate', 'description', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'department', 'dailyRate', 'description', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 80
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 60
+        && data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 100000000
+        && data.description is string && data.description.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkSchedule(data) {
+      return data.keys().hasAll(['shiftName', 'workDays', 'startTime', 'endTime', 'lateToleranceMinutes', 'updatedAt'])
+        && data.keys().hasOnly(['shiftName', 'workDays', 'startTime', 'endTime', 'lateToleranceMinutes', 'updatedAt'])
+        && data.shiftName is string && data.shiftName.size() >= 2 && data.shiftName.size() <= 80
+        && data.workDays is list && data.workDays.size() >= 1 && data.workDays.size() <= 7
+        && data.workDays[0] is string
+        && data.workDays.hasOnly(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'])
+        && data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && data.endTime is string && data.endTime.size() == 5 && data.endTime.matches('^[0-2][0-9]:[0-5][0-9]$')
+        && data.lateToleranceMinutes is number && data.lateToleranceMinutes >= 0 && data.lateToleranceMinutes <= 180
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['id', 'uid', 'nik', 'fullName', 'email', 'phone', 'positionId', 'positionTitle', 'department', 'dailyRate', 'joinDate', 'role', 'status', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'nik', 'fullName', 'email', 'phone', 'positionId', 'positionTitle', 'department', 'dailyRate', 'joinDate', 'role', 'status', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.uid is string && data.uid.size() <= 128
+        && data.nik is string && data.nik.size() >= 2 && data.nik.size() <= 32
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.phone is string && data.phone.size() <= 30
+        && isValidId(data.positionId)
+        && data.positionTitle is string && data.positionTitle.size() >= 2 && data.positionTitle.size() <= 80
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 60
+        && data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 100000000
+        && data.joinDate is string && data.joinDate.size() == 10 && data.joinDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.role in ['admin', 'employee']
+        && data.status in ['active', 'inactive']
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['employeeId', 'uid', 'employeeEmail', 'employeeName', 'employeeNik', 'positionTitle', 'date', 'clockInTime', 'clockInSelfie', 'clockOutTime', 'clockOutSelfie', 'status', 'workHours', 'dailyRate', 'earnedAmount', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employeeId', 'uid', 'employeeEmail', 'employeeName', 'employeeNik', 'positionTitle', 'date', 'clockInTime', 'clockInSelfie', 'clockOutTime', 'clockOutSelfie', 'status', 'workHours', 'dailyRate', 'earnedAmount', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.employeeId)
+        && data.uid is string && data.uid.size() <= 128
+        && data.employeeEmail is string && data.employeeEmail.size() >= 5 && data.employeeEmail.size() <= 120
+        && data.employeeName is string && data.employeeName.size() >= 2 && data.employeeName.size() <= 100
+        && data.employeeNik is string && data.employeeNik.size() >= 2 && data.employeeNik.size() <= 32
+        && data.positionTitle is string && data.positionTitle.size() >= 2 && data.positionTitle.size() <= 80
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.clockInTime is string && data.clockInTime.size() <= 40
+        && data.clockInSelfie is string && data.clockInSelfie.size() <= 180000
+        && data.clockOutTime is string && data.clockOutTime.size() <= 40
+        && data.clockOutSelfie is string && data.clockOutSelfie.size() <= 180000
+        && data.status in ['present', 'late', 'absent', 'leave']
+        && data.workHours is number && data.workHours >= 0 && data.workHours <= 24
+        && data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 100000000
+        && data.earnedAmount is number && data.earnedAmount >= 0 && data.earnedAmount <= 100000000
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayroll(data) {
+      return data.keys().hasAll(['employeeId', 'uid', 'employeeEmail', 'employeeName', 'employeeNik', 'positionTitle', 'period', 'periodLabel', 'daysWorked', 'daysLate', 'dailyRate', 'grossPay', 'bonus', 'deduction', 'netPay', 'status', 'paidAt', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employeeId', 'uid', 'employeeEmail', 'employeeName', 'employeeNik', 'positionTitle', 'period', 'periodLabel', 'daysWorked', 'daysLate', 'dailyRate', 'grossPay', 'bonus', 'deduction', 'netPay', 'status', 'paidAt', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.employeeId)
+        && data.uid is string && data.uid.size() <= 128
+        && data.employeeEmail is string && data.employeeEmail.size() >= 5 && data.employeeEmail.size() <= 120
+        && data.employeeName is string && data.employeeName.size() >= 2 && data.employeeName.size() <= 100
+        && data.employeeNik is string && data.employeeNik.size() >= 2 && data.employeeNik.size() <= 32
+        && data.positionTitle is string && data.positionTitle.size() >= 2 && data.positionTitle.size() <= 80
+        && data.period is string && data.period.size() == 7 && data.period.matches('^\\d{4}-\\d{2}$')
+        && data.periodLabel is string && data.periodLabel.size() >= 3 && data.periodLabel.size() <= 40
+        && data.daysWorked is number && data.daysWorked >= 0 && data.daysWorked <= 31
+        && data.daysLate is number && data.daysLate >= 0 && data.daysLate <= 31
+        && data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 100000000
+        && data.grossPay is number && data.grossPay >= 0 && data.grossPay <= 3100000000
+        && data.bonus is number && data.bonus >= 0 && data.bonus <= 100000000
+        && data.deduction is number && data.deduction >= 0 && data.deduction <= 100000000
+        && data.netPay is number && data.netPay >= 0 && data.netPay <= 3200000000
+        && data.status in ['draft', 'approved', 'paid']
+        && data.paidAt is string && data.paidAt.size() <= 40
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Positions (Jabatan & Daily Rates)
+    match /positions/{positionId} {
+      allow get: if isValidId(positionId);
+      allow list: if true;
+      allow create: if isValidId(positionId)
+        && isValidPosition(incoming())
+        && incoming().id == positionId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(positionId)
+        && isValidPosition(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'department', 'dailyRate', 'description', 'updatedAt']);
+      allow delete: if isValidId(positionId);
+    }
+
+    // 2. Company Settings (Work Days & Shift Hours)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'workSchedule';
+      allow list: if false;
+      allow create: if isValidId(settingId)
+        && settingId == 'workSchedule'
+        && isValidWorkSchedule(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && settingId == 'workSchedule'
+        && isValidWorkSchedule(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shiftName', 'workDays', 'startTime', 'endTime', 'lateToleranceMinutes', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. Employees (Data Karyawan)
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId);
+      allow list: if true;
+      allow create: if isValidId(employeeId)
+        && isValidEmployee(incoming())
+        && incoming().id == employeeId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/positions/$(incoming().positionId));
+      allow update: if isValidId(employeeId)
+        && isValidEmployee(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'nik', 'fullName', 'email', 'phone', 'positionId', 'positionTitle', 'department', 'dailyRate', 'joinDate', 'role', 'status', 'photoUrl', 'updatedAt']);
+      allow delete: if isValidId(employeeId);
+    }
+
+    // 4. Attendance Records (Clock-In & Clock-Out + Selfie)
+    match /attendance/{attendanceId} {
+      allow get: if isValidId(attendanceId);
+      allow list: if true;
+      allow create: if isValidId(attendanceId)
+        && isValidAttendance(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/employees/$(incoming().employeeId));
+      allow update: if isValidId(attendanceId)
+        && isValidAttendance(incoming())
+        && incoming().employeeId == existing().employeeId
+        && incoming().date == existing().date
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['clockInTime', 'clockOutTime', 'clockOutSelfie', 'status', 'workHours', 'dailyRate', 'earnedAmount', 'notes', 'updatedAt']);
+      allow delete: if isValidId(attendanceId);
+    }
+
+    // 5. Payroll Slips (Daily Rate Calculation)
+    match /payrolls/{payrollId} {
+      allow get: if isValidId(payrollId);
+      allow list: if true;
+      allow create: if isValidId(payrollId)
+        && isValidPayroll(incoming())
+        && exists(/databases/$(database)/documents/employees/$(incoming().employeeId))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(payrollId)
+        && isValidPayroll(incoming())
+        && incoming().employeeId == existing().employeeId
+        && incoming().period == existing().period
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'employeeEmail', 'employeeName', 'employeeNik', 'positionTitle', 'daysWorked', 'daysLate', 'dailyRate', 'grossPay', 'bonus', 'deduction', 'netPay', 'status', 'paidAt', 'notes', 'updatedAt']);
+      allow delete: if isValidId(payrollId);
+    }
+  }
+}

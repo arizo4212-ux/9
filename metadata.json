@@ -1,0 +1,6 @@
+{
+  "name": "yahya.CORP — Human Resource Management & Presensi PWA",
+  "description": "Platform HRM terintegrasi yahya.CORP dengan Panel Backoffice Manajemen dan Mobile PWA Presensi Selfie serta Payroll Harian Real-Time.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
